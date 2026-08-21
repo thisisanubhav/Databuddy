@@ -1,8 +1,15 @@
 "use client";
 
 import { CountryFlag } from "@/components/icon";
-import { type Country, useCountries } from "@/lib/geo";
+import {
+	type Country,
+	featureRegionKeys,
+	regionLookupKey,
+	useCountries,
+	useSubdivisions,
+} from "@/lib/geo";
 import type { CountryData, LocationData } from "@/types/website";
+import { SegmentedControl } from "@databuddy/ui";
 import { GlobeIcon } from "@databuddy/ui/icons";
 import { scalePow } from "d3-scale";
 import type { Feature, GeoJsonObject } from "geojson";
@@ -21,12 +28,33 @@ const GeoJSON = dynamic(
 	{ ssr: false }
 );
 
+type MapView = "countries" | "subdivisions";
+
 interface TooltipContent {
 	code: string;
 	count: number;
 	name: string;
 	percentage: number;
 }
+
+interface ThemeColors {
+	border: string;
+	borderHover: string;
+	empty: string;
+	fill: string;
+}
+
+interface RegionEntry {
+	count: number;
+	countryCode: string;
+	name: string;
+	percentage: number;
+}
+
+const MAP_VIEW_OPTIONS: { label: string; value: MapView }[] = [
+	{ label: "Countries", value: "countries" },
+	{ label: "Regions", value: "subdivisions" },
+];
 
 const mapApiToGeoJson = (code: string): string =>
 	code === "TW" ? "CN-TW" : code;
@@ -36,6 +64,45 @@ const mapGeoJsonToApi = (code: string): string => {
 	}
 	const upperCode = code.toUpperCase();
 	return upperCode === "CN-TW" ? "TW" : code;
+};
+
+const createColorScale = (values: number[], themeColors: ThemeColors) => {
+	const safeValues = values.length > 0 ? values : [0];
+	const maxValue = Math.max(...safeValues);
+	const nonZeroValues = safeValues.filter((value: number) => value > 0);
+	const minValue = nonZeroValues.length > 0 ? Math.min(...nonZeroValues) : 0;
+
+	const scale = scalePow<number>()
+		.exponent(0.5)
+		.domain([minValue || 0, maxValue])
+		.range([0.15, 0.9]);
+
+	return (value: number) => {
+		if (value === 0) {
+			return `${themeColors.empty} / 1)`;
+		}
+		const opacity = scale(value);
+		return `${themeColors.fill} / ${opacity.toFixed(2)})`;
+	};
+};
+
+const matchRegion = (
+	feature: Feature,
+	regionData: Map<string, RegionEntry> | null
+): { entry: RegionEntry; key: string } | null => {
+	if (!regionData) {
+		return null;
+	}
+	for (const key of featureRegionKeys(
+		feature.properties?.iso_3166_2,
+		feature.properties?.name
+	)) {
+		const entry = regionData.get(key);
+		if (entry) {
+			return { entry, key };
+		}
+	}
+	return null;
 };
 
 export function MapComponent({
@@ -78,13 +145,66 @@ export function MapComponent({
 		};
 	}, [locationsData?.countries]);
 
+	// Region rows are keyed by country + region name so a GeoJSON subdivision
+	// feature can find its own visitor counts without colliding with a
+	// same-named region in another country.
+	const regionData = useMemo(() => {
+		const regions = locationsData?.regions;
+		if (!regions?.length) {
+			return null;
+		}
+
+		const byKey = new Map<string, RegionEntry>();
+		for (const region of regions) {
+			const countryCode = region.country_code?.toUpperCase();
+			if (!(countryCode && region.region?.trim())) {
+				continue;
+			}
+
+			const key = regionLookupKey(countryCode, region.region);
+			const existing = byKey.get(key);
+			byKey.set(key, {
+				count: (existing?.count ?? 0) + region.visitors,
+				countryCode,
+				name: existing?.name ?? region.region,
+				percentage: 0,
+			});
+		}
+
+		if (byKey.size === 0) {
+			return null;
+		}
+
+		let totalVisitors = 0;
+		for (const entry of byKey.values()) {
+			totalVisitors += entry.count;
+		}
+		const divisor = totalVisitors || 1;
+		for (const entry of byKey.values()) {
+			entry.percentage = (entry.count / divisor) * 100;
+		}
+
+		return byKey;
+	}, [locationsData?.regions]);
+
 	const [tooltipContent, setTooltipContent] = useState<TooltipContent | null>(
 		null
 	);
-	const [mapView] = useState<"countries" | "subdivisions">("countries");
+	const [mapView, setMapView] = useState<MapView>("countries");
 	const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-	const themeColors = useMemo(() => {
+	const hasRegionData = Boolean(regionData);
+	const showRegions = mapView === "subdivisions";
+
+	// Fall back to countries if the current filters leave no region data,
+	// otherwise the toggle disappears while the regions view is still active.
+	useEffect(() => {
+		if (showRegions && !hasRegionData) {
+			setMapView("countries");
+		}
+	}, [showRegions, hasRegionData]);
+
+	const themeColors = useMemo<ThemeColors>(() => {
 		const isDark = resolvedTheme === "dark";
 		return {
 			fill: isDark ? "oklch(0.65 0.15 250" : "oklch(0.62 0.19 250",
@@ -95,32 +215,38 @@ export function MapComponent({
 	}, [resolvedTheme]);
 
 	const colorScale = useMemo(() => {
-		if (!countryData?.data) {
-			return () => `${themeColors.empty} / 1)`;
-		}
-
-		const values = countryData.data?.map((d: { count: number }) => d.count) || [
-			0,
-		];
-		const maxValue = Math.max(...values);
-		const nonZeroValues = values.filter((v: number) => v > 0);
-		const minValue = nonZeroValues.length > 0 ? Math.min(...nonZeroValues) : 0;
-
-		const scale = scalePow<number>()
-			.exponent(0.5)
-			.domain([minValue || 0, maxValue])
-			.range([0.15, 0.9]);
-
-		return (value: number) => {
-			if (value === 0) {
-				return `${themeColors.empty} / 1)`;
-			}
-			const opacity = scale(value);
-			return `${themeColors.fill} / ${opacity.toFixed(2)})`;
-		};
+		const values =
+			countryData?.data?.map((d: { count: number }) => d.count) ?? [];
+		return createColorScale(values, themeColors);
 	}, [countryData?.data, themeColors]);
 
+	const regionColorScale = useMemo(() => {
+		const values = regionData
+			? Array.from(regionData.values(), (entry) => entry.count)
+			: [];
+		return createColorScale(values, themeColors);
+	}, [regionData, themeColors]);
+
 	const { data: countriesGeoData } = useCountries();
+	const { data: subdivisionsGeoData } = useSubdivisions(showRegions);
+
+	const featureStyle = useCallback(
+		(metricValue: number, isHovered: boolean, scale: (v: number) => string) => {
+			const hasData = metricValue > 0;
+			return {
+				color:
+					isHovered && hasData
+						? `${themeColors.borderHover} / 1)`
+						: `${themeColors.border} / 1)`,
+				weight: isHovered && hasData ? 1.5 : 0.5,
+				fill: true,
+				fillColor: scale(metricValue),
+				fillOpacity: 1,
+				opacity: 1,
+			};
+		},
+		[themeColors]
+	);
 
 	const handleStyle = useCallback(
 		(feature?: Feature) => {
@@ -133,23 +259,43 @@ export function MapComponent({
 			const foundData = countryData?.data?.find(
 				({ value }: { value: string }) => value === apiCode
 			);
-			const metricValue = foundData?.count || 0;
-			const isHovered = hoveredId === dataKey?.toString();
-			const hasData = metricValue > 0;
 
-			return {
-				color:
-					isHovered && hasData
-						? `${themeColors.borderHover} / 1)`
-						: `${themeColors.border} / 1)`,
-				weight: isHovered && hasData ? 1.5 : 0.5,
-				fill: true,
-				fillColor: colorScale(metricValue),
-				fillOpacity: 1,
-				opacity: 1,
-			};
+			return featureStyle(
+				foundData?.count || 0,
+				hoveredId === dataKey?.toString(),
+				colorScale
+			);
 		},
-		[colorScale, countryData?.data, hoveredId, themeColors]
+		[colorScale, countryData?.data, featureStyle, hoveredId]
+	);
+
+	const handleRegionStyle = useCallback(
+		(feature?: Feature) => {
+			if (!feature) {
+				return {};
+			}
+
+			const match = matchRegion(feature, regionData);
+
+			return featureStyle(
+				match?.entry.count ?? 0,
+				match !== null && hoveredId === match.key,
+				regionColorScale
+			);
+		},
+		[featureStyle, hoveredId, regionColorScale, regionData]
+	);
+
+	const zoomToFeature = useCallback(
+		(latlng: Parameters<LeafletMap["setView"]>[0]) => {
+			if (mapRef.current) {
+				mapRef.current.setView(
+					latlng,
+					Math.min(mapRef.current.getZoom() + 1, 12)
+				);
+			}
+		},
+		[]
 	);
 
 	const handleEachFeature = useCallback(
@@ -179,16 +325,39 @@ export function MapComponent({
 					setTooltipContent(null);
 				},
 				click: (e) => {
-					if (mapRef.current) {
-						mapRef.current.setView(
-							e.latlng,
-							Math.min(mapRef.current.getZoom() + 1, 12)
-						);
-					}
+					zoomToFeature(e.latlng);
 				},
 			});
 		},
-		[countryData?.data]
+		[countryData?.data, zoomToFeature]
+	);
+
+	const handleRegionEachFeature = useCallback(
+		(feature: Feature, layer: Layer) => {
+			layer.on({
+				mouseover: () => {
+					const match = matchRegion(feature, regionData);
+					setHoveredId(match?.key ?? null);
+
+					const isoCode: string = feature.properties?.iso_3166_2 ?? "";
+
+					setTooltipContent({
+						name: feature.properties?.name ?? "",
+						code: match?.entry.countryCode ?? isoCode.slice(0, 2),
+						count: match?.entry.count ?? 0,
+						percentage: match?.entry.percentage ?? 0,
+					});
+				},
+				mouseout: () => {
+					setHoveredId(null);
+					setTooltipContent(null);
+				},
+				click: (e) => {
+					zoomToFeature(e.latlng);
+				},
+			});
+		},
+		[regionData, zoomToFeature]
 	);
 
 	const zoom = 1.8;
@@ -266,12 +435,18 @@ export function MapComponent({
 		}
 	}, [selectedCountry, countriesGeoData, calculateCountryCentroid]);
 
+	const isLoadingView =
+		Boolean(passedIsLoading) || (showRegions && !subdivisionsGeoData);
+	const hasViewData = showRegions
+		? hasRegionData
+		: Boolean(locationData?.countries?.length);
+
 	return (
 		<div
 			className="relative flex h-full w-full flex-col overflow-hidden bg-card"
 			style={{ height }}
 		>
-			{Boolean(passedIsLoading) && (
+			{isLoadingView && (
 				<div className="absolute inset-0 z-10 flex items-center justify-center bg-background/80 backdrop-blur-sm">
 					<div className="flex flex-col items-center gap-2">
 						<GlobeIcon className="size-6 animate-pulse text-muted-foreground" />
@@ -279,6 +454,17 @@ export function MapComponent({
 							Loading map data…
 						</span>
 					</div>
+				</div>
+			)}
+
+			{hasRegionData && (
+				<div className="absolute top-3 right-3 z-20">
+					<SegmentedControl
+						onChange={setMapView}
+						options={MAP_VIEW_OPTIONS}
+						size="sm"
+						value={mapView}
+					/>
 				</div>
 			)}
 
@@ -308,7 +494,7 @@ export function MapComponent({
 				zoomDelta={0.5}
 				zoomSnap={0.25}
 			>
-				{mapView === "countries" && countriesGeoData && (
+				{!showRegions && countriesGeoData && (
 					<GeoJSON
 						data={countriesGeoData as GeoJsonObject}
 						key={`countries-${locationData?.countries?.length || 0}`}
@@ -316,22 +502,30 @@ export function MapComponent({
 						style={handleStyle}
 					/>
 				)}
+
+				{showRegions && subdivisionsGeoData && (
+					<GeoJSON
+						data={subdivisionsGeoData as unknown as GeoJsonObject}
+						key={`subdivisions-${regionData?.size ?? 0}`}
+						onEachFeature={handleRegionEachFeature}
+						style={handleRegionStyle}
+					/>
+				)}
 			</MapContainer>
 
-			{!passedIsLoading &&
-				(!locationData?.countries || locationData.countries.length === 0) && (
-					<div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/80 backdrop-blur-sm">
-						<div className="text-center">
-							<GlobeIcon className="mx-auto size-8 text-muted-foreground/40" />
-							<p className="mt-2 font-medium text-foreground text-sm">
-								No location data yet
-							</p>
-							<p className="mt-0.5 text-muted-foreground text-xs">
-								Visitors will appear as traffic flows in
-							</p>
-						</div>
+			{!(isLoadingView || hasViewData) && (
+				<div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/80 backdrop-blur-sm">
+					<div className="text-center">
+						<GlobeIcon className="mx-auto size-8 text-muted-foreground/40" />
+						<p className="mt-2 font-medium text-foreground text-sm">
+							No location data yet
+						</p>
+						<p className="mt-0.5 text-muted-foreground text-xs">
+							Visitors will appear as traffic flows in
+						</p>
 					</div>
-				)}
+				</div>
+			)}
 
 			{tooltipContent && (
 				<div className="pointer-events-none absolute top-3 left-3 z-20 rounded-md border bg-card/95 px-3 py-2 shadow-lg backdrop-blur-sm">

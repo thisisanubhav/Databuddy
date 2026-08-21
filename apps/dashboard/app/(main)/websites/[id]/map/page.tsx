@@ -56,8 +56,17 @@ function WebsiteMapPage() {
 			})
 		);
 		const regions = (regionsFromQuery || []).map(
-			(item: { name: string; visitors: number; pageviews: number }) => ({
-				country: item.name,
+			(item: {
+				name: string;
+				visitors: number;
+				pageviews: number;
+				country?: string;
+				country_code?: string;
+				country_name?: string;
+			}) => ({
+				region: item.name,
+				country_code: item.country_code || item.country,
+				country_name: item.country_name,
 				visitors: item.visitors,
 				pageviews: item.pageviews,
 			})

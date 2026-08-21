@@ -21,9 +21,11 @@ export interface CountryData {
 	visitors: number;
 }
 
-interface RegionData {
-	country: string;
+export interface RegionData {
+	country_code?: string;
+	country_name?: string;
 	pageviews: number;
+	region: string;
 	visitors: number;
 }
 
