@@ -34,18 +34,28 @@ You can authenticate with either header:
 <CodeBlock 
   language="bash"
   code={`curl -H "Authorization: Bearer YOUR_API_KEY" \\
-  "https://api.databuddy.cc/v1/websites/{website_id}/analytics"`}
+  "https://api.databuddy.cc/v1/query/websites"`}
 />
 
 <CodeBlock 
   language="bash"
   code={`curl -H "x-api-key: YOUR_API_KEY" \\
-  "https://api.databuddy.cc/v1/websites/{website_id}/analytics"`}
+  "https://api.databuddy.cc/v1/query/websites"`}
+/>
+
+To read analytics data, POST to the query endpoint with the website as a query parameter:
+
+<CodeBlock 
+  language="bash"
+  code={`curl -X POST -H "x-api-key: YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"parameters": ["summary_metrics", "top_pages"], "preset": "last_30d"}' \\
+  "https://api.databuddy.cc/v1/query?website_id={website_id}"`}
 />
 
 Notes:
 
-- For private websites, include the `website_id` query or path parameter and ensure the key has `read:data` for that site.
+- For private websites, include the `website_id` query parameter and ensure the key has `read:data` for that site.
 - For public websites, `website_id` may be optional depending on the endpoint semantics.
 - For link shortener analytics, use `link_id` instead of `website_id` to query analytics for specific shortened links.
 

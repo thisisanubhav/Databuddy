@@ -61,9 +61,9 @@ Set `include_meta=true` to get descriptions, output fields, and visualization hi
   language="json"
   code={`{
   "success": true,
-  "types": ["summary", "pages", "traffic", "browser_name", "..."],
+  "types": ["summary_metrics", "top_pages", "traffic_sources", "browser_name", "..."],
   "configs": {
-    "summary": {
+    "summary_metrics": {
       "allowedFilters": ["country", "device_type", "browser_name"],
       "customizable": true,
       "defaultLimit": 100,
@@ -102,7 +102,7 @@ Query analytics data with full parameter control:
 <CodeBlock 
   language="json"
   code={`{
-  "parameters": ["summary", "pages", "browser_name"],
+  "parameters": ["summary_metrics", "top_pages", "browser_name"],
   "startDate": "2024-01-01",
   "endDate": "2024-01-31",
   "limit": 100,
@@ -156,7 +156,7 @@ Instead of specifying `startDate` and `endDate`, use a preset for common date ra
 <CodeBlock 
   language="json"
   code={`{
-  "parameters": ["summary", "pages"],
+  "parameters": ["summary_metrics", "top_pages"],
   "preset": "last_30d",
   "limit": 10
 }`}
@@ -170,9 +170,9 @@ Each parameter can have its own date range:
   language="json"
   code={`{
   "parameters": [
-    "summary",
+    "summary_metrics",
     {
-      "name": "pages",
+      "name": "top_pages",
       "start_date": "2024-01-01",
       "end_date": "2024-01-15",
       "id": "pages-first-half"
@@ -192,7 +192,7 @@ Each parameter can have its own date range:
   "queryId": "my-query-123",
   "data": [
     {
-      "parameter": "summary",
+      "parameter": "summary_metrics",
       "success": true,
       "data": [
         {
@@ -204,7 +204,7 @@ Each parameter can have its own date range:
       ]
     },
     {
-      "parameter": "pages",
+      "parameter": "top_pages",
       "success": true,
       "data": [
         {
@@ -216,7 +216,7 @@ Each parameter can have its own date range:
     }
   ],
   "meta": {
-    "parameters": ["summary", "pages"],
+    "parameters": ["summary_metrics", "top_pages"],
     "total_parameters": 2,
     "page": 1,
     "limit": 100,
@@ -238,7 +238,7 @@ Execute multiple queries in a single request by sending an array:
   code={`[
   {
     "id": "query-1",
-    "parameters": ["summary", "pages"],
+    "parameters": ["summary_metrics", "top_pages"],
     "startDate": "2024-01-01",
     "endDate": "2024-01-31",
     "limit": 100
@@ -295,8 +295,8 @@ Execute multiple queries in a single request by sending an array:
 | `device_type` | Most queries | `{"field": "device_type", "op": "in", "value": ["mobile", "tablet"]}` |
 | `browser_name` | Most queries | `{"field": "browser_name", "op": "eq", "value": "Chrome"}` |
 | `os_name` | Most queries | `{"field": "os_name", "op": "eq", "value": "iOS"}` |
-| `path` | pages, sessions | `{"field": "path", "op": "starts_with", "value": "/blog"}` |
-| `referrer` | traffic | `{"field": "referrer", "op": "contains", "value": "google"}` |
+| `path` | top_pages, session_list | `{"field": "path", "op": "starts_with", "value": "/blog"}` |
+| `referrer` | traffic_sources | `{"field": "referrer", "op": "contains", "value": "google"}` |
 
 <Callout type="info">
   Use `GET /v1/query/types?include_meta=true` to see which filters are allowed for each query type.
@@ -312,7 +312,7 @@ Control time-based aggregation:
 <CodeBlock 
   language="json"
   code={`{
-  "parameters": ["summary"],
+  "parameters": ["summary_metrics"],
   "startDate": "2024-01-01",
   "endDate": "2024-01-07",
   "granularity": "hourly"
@@ -326,7 +326,7 @@ Use `page` and `limit` for large result sets:
 <CodeBlock 
   language="json"
   code={`{
-  "parameters": ["pages"],
+  "parameters": ["top_pages"],
   "startDate": "2024-01-01",
   "endDate": "2024-01-31",
   "limit": 50,

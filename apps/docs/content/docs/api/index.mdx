@@ -41,7 +41,7 @@ Access your analytics data programmatically with Databuddy's REST API. All endpo
   code={`curl -X POST -H "x-api-key: dbdy_your_api_key" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "parameters": ["summary", "pages"],
+    "parameters": ["summary_metrics", "top_pages"],
     "preset": "last_30d"
   }' \\
   "https://api.databuddy.cc/v1/query?website_id=web_123"`}
@@ -78,24 +78,26 @@ Use date presets like `last_7d`, `last_30d`, `this_month` instead of explicit da
 
 Query types for `website_id`:
 
+This is a commonly used subset. Call `GET /v1/query/types` for the authoritative list of every supported query type.
+
 | Type | Description |
 |------|-------------|
-| `summary` | Overall website metrics and KPIs |
-| `pages` | Page views and performance by URL |
-| `traffic` | Traffic sources and referrers |
+| `summary_metrics` | Overall website metrics and KPIs |
+| `top_pages` | Page views and performance by URL |
+| `traffic_sources` | Traffic sources and referrers |
 | `browser_name` | Browser usage breakdown |
 | `os_name` | Operating system breakdown |
 | `device_types` | Device category (mobile/desktop/tablet) |
-| `countries` | Visitors by country |
-| `cities` | Visitors by city |
-| `errors` | JavaScript errors |
-| `performance` | Web vitals and load times |
-| `sessions` | Session-based analytics |
+| `country` | Visitors by country |
+| `city` | Visitors by city |
+| `recent_errors` | JavaScript errors |
+| `vitals_overview` | Web vitals and load times |
+| `session_metrics` | Session-based analytics |
 | `custom_events` | Custom event data |
-| `profiles` | User profile analytics |
+| `profile_list` | User profile analytics |
 | `outbound_links` | External link clicks |
 | `outbound_domains` | External clicks by domain |
-| `engagement` | User engagement metrics |
+| `interaction_summary` | User engagement metrics |
 
 ### Link Shortener Analytics
 
